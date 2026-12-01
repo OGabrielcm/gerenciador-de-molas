@@ -122,7 +122,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-foreground" />
           </div>
           <button
-            className="md:hidden text-muted-foreground hover:text-foreground"
+            className="md:hidden -mr-2 flex h-10 w-10 items-center justify-center text-muted-foreground hover:text-foreground"
+            aria-label="Fechar menu"
             onClick={() => setMobileOpen(false)}
           >
             <X className="h-4 w-4" />
@@ -138,7 +139,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 key={n.to}
                 to={n.to}
                 onClick={() => setMobileOpen(false)}
-                className={`flex items-center gap-2 rounded-sm px-2.5 py-[7px] transition-colors ${
+                className={`flex items-center gap-2 rounded-sm px-2.5 py-2.5 transition-colors md:py-[7px] ${
                   active
                     ? "nav-item-active text-foreground"
                     : "nav-item-hover text-muted-foreground hover:text-foreground"
@@ -256,7 +257,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex flex-1 flex-col min-w-0">
         <header className="sticky top-0 z-20 flex h-[52px] items-center gap-2 border-b bg-background px-4 sm:px-5">
           <button
-            className="md:hidden text-muted-foreground hover:text-foreground"
+            className="md:hidden -ml-2 flex h-10 w-10 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
+            aria-label="Abrir menu"
             onClick={() => setMobileOpen(true)}
           >
             <Menu className="h-5 w-5" />
@@ -269,9 +271,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t("search_placeholder")}
-              className="w-full rounded-sm border bg-muted py-1.5 pl-8 pr-12 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-foreground/40 transition-colors"
+              className="w-full rounded-sm border bg-muted py-1.5 pl-8 pr-3 text-xs text-foreground md:pr-12 placeholder:text-muted-foreground outline-none focus:border-foreground/40 transition-colors"
             />
-            <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded-sm border px-1 py-0.5 text-[10px] font-mono text-muted-foreground kbd-badge">
+            <span className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded-sm border px-1 py-0.5 text-[10px] font-mono text-muted-foreground kbd-badge md:inline">
               ⌘K
             </span>
           </div>

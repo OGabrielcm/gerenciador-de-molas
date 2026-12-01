@@ -89,7 +89,7 @@ export function TrilhasModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-xl bg-card p-5 shadow-xl"
+        className="w-full max-w-lg rounded-xl bg-card p-5 shadow-xl max-h-[90dvh] overflow-y-auto"
       >
         <h2 className="text-base font-medium text-foreground">{t("manage_tags")}</h2>
         <p className="mt-1 text-xs text-muted-foreground">{t("manage_tags_desc")}</p>
