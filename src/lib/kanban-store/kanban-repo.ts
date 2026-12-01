@@ -86,6 +86,7 @@ export const kanbanRepo = {
 
   columns: {
     insert: (row: Row) => supabase.from("columns").insert(row).select().single(),
+    insertMany: (rows: Row[]) => supabase.from("columns").insert(rows),
     update: (id: string, patch: Row) => supabase.from("columns").update(patch).eq("id", id),
     remove: (id: string) => supabase.from("columns").delete().eq("id", id),
   },

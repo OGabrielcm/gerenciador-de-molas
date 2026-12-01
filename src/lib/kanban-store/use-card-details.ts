@@ -8,6 +8,7 @@ import * as ActivityService from "../activity-service";
 import * as CommentsService from "../comments-service";
 import * as TimelogService from "../timelog-service";
 import * as AttachmentsService from "../attachments-service";
+import { toast } from "sonner";
 import { supabase } from "../supabase";
 
 export function useCardDetails() {
@@ -55,12 +56,21 @@ export function useCardDetails() {
     setAttachmentsByCard({});
   };
 
-  const addComment = async (cardId: string, text: string) => {
+  // O id da sessão já está em memória (currentUserIdRef); getUser() é rede e só
+  // serve de fallback. Sem usuário, avisa em vez de falhar calado.
+  const resolveUserId = async (): Promise<string | null> => {
+    if (currentUserIdRef.current) return currentUserIdRef.current;
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return;
-    await CommentsService.addComment(setCommentsByCard, user.id, cardId, text);
+    if (!user) toast.error("Sessão expirada. Entre de novo para salvar.");
+    return user?.id ?? null;
+  };
+
+  const addComment = async (cardId: string, text: string) => {
+    const userId = await resolveUserId();
+    if (!userId) return false;
+    return CommentsService.addComment(setCommentsByCard, userId, cardId, text);
   };
 
   const updateComment = async (commentId: string, text: string) => {
@@ -72,11 +82,9 @@ export function useCardDetails() {
   };
 
   const addTimeLog = async (cardId: string, minutes: number, note?: string, loggedAt?: string) => {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return;
-    await TimelogService.addTimeLog(setTimeLogsByCard, user.id, cardId, minutes, note, loggedAt);
+    const userId = await resolveUserId();
+    if (!userId) return false;
+    return TimelogService.addTimeLog(setTimeLogsByCard, userId, cardId, minutes, note, loggedAt);
   };
 
   const deleteTimeLog = async (logId: string, cardId: string) => {
@@ -84,11 +92,9 @@ export function useCardDetails() {
   };
 
   const addAttachment = async (cardId: string, file: File) => {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return;
-    await AttachmentsService.addAttachment(setAttachmentsByCard, user.id, cardId, file);
+    const userId = await resolveUserId();
+    if (!userId) return;
+    await AttachmentsService.addAttachment(setAttachmentsByCard, userId, cardId, file);
   };
 
   const deleteAttachment = async (attachment: Attachment) => {

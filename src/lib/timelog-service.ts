@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { supabase } from "./supabase";
 import { toLocalIso } from "./date-utils";
 import type { TimeLog } from "./kanban-types";
@@ -20,8 +21,8 @@ export async function addTimeLog(
   minutes: number,
   note?: string,
   loggedAt?: string,
-): Promise<void> {
-  if (minutes <= 0) return;
+): Promise<boolean> {
+  if (minutes <= 0) return false;
   const { data, error } = await supabase
     .from("time_logs")
     .insert({
@@ -29,16 +30,21 @@ export async function addTimeLog(
       user_id: userId,
       minutes,
       note: note?.trim() || null,
-      logged_at: loggedAt ?? toLocalIso(new Date()),
+      // `||`: data vazia ("") também cai no dia de hoje (o Postgres rejeita "").
+      logged_at: loggedAt || toLocalIso(new Date()),
     })
     .select()
     .single();
-  if (!error && data) {
-    setTimeLogs((cur) => ({
-      ...cur,
-      [cardId]: [data as TimeLog, ...(cur[cardId] ?? [])],
-    }));
+  if (error || !data) {
+    console.error("Falha ao registrar tempo:", error);
+    toast.error("Não foi possível registrar o tempo.");
+    return false;
   }
+  setTimeLogs((cur) => ({
+    ...cur,
+    [cardId]: [data as TimeLog, ...(cur[cardId] ?? [])],
+  }));
+  return true;
 }
 
 export async function deleteTimeLog(
@@ -58,6 +64,7 @@ export async function deleteTimeLog(
   if (error && removed) {
     // rollback: devolve o registro (ordem logged_at desc)
     console.error("Falha ao excluir registro de tempo:", error);
+    toast.error("Não foi possível salvar. A alteração foi desfeita.");
     const restored = removed;
     setTimeLogs((cur) => ({
       ...cur,

@@ -234,3 +234,65 @@ export function isDueTodayOrOverdue(card: Card, todayIso: string, columns: Colum
   if (card.date === todayIso) return true;
   return card.date < todayIso && !isDoneCard(card, columns);
 }
+
+export interface ColumnCreationPlan {
+  // A coluna nova.
+  created: Column;
+  // Cópias das colunas globais para a área (só quando ela ainda não tinha
+  // colunas próprias).
+  clones: Column[];
+  // id da coluna global → id do clone, para remapear os cards da área.
+  remap: Map<ColumnId, ColumnId>;
+  // Colunas JÁ existentes cujo `order` muda (id → coluna atualizada).
+  reordered: Map<ColumnId, Column>;
+}
+
+// Planeja a criação de uma coluna, global ou de uma área (`trackId`).
+//
+// Duas regras, ambas para não quebrar o board:
+// 1. A ÚLTIMA coluna é a de "concluído" (isDoneCard). A nova entra ANTES dela;
+//    se fosse para o fim, viraria a coluna final e todo card concluído voltaria
+//    a contar como pendente/vencido.
+// 2. Área que ainda usa as colunas globais ganha primeiro uma CÓPIA delas.
+//    Sem isso, `columnsForTrack` passaria a devolver só a coluna nova e os cards
+//    da área (que apontam para as globais) deixariam de ser renderizados.
+export function planColumnCreation(
+  columns: Column[],
+  name: string,
+  trackId: TrackId | undefined,
+  newId: () => string,
+): ColumnCreationPlan {
+  const byOrder = (a: Column, b: Column) => a.order - b.order;
+  const own = columns.filter((c) => (trackId ? c.track_id === trackId : !c.track_id)).sort(byOrder);
+
+  const remap = new Map<ColumnId, ColumnId>();
+  let clones: Column[] = [];
+  if (trackId && own.length === 0) {
+    clones = columns
+      .filter((c) => !c.track_id)
+      .sort(byOrder)
+      .map((g) => {
+        const clone: Column = { ...g, id: newId(), track_id: trackId };
+        remap.set(g.id, clone.id);
+        return clone;
+      });
+  }
+
+  const scoped = own.length > 0 ? own : clones;
+  const reordered = new Map<ColumnId, Column>();
+  const last = scoped[scoped.length - 1];
+  let order = last ? last.order + 1 : 5;
+  if (scoped.length >= 2) {
+    order = last.order;
+    const pushed = { ...last, order: last.order + 1 };
+    if (own.length > 0) reordered.set(last.id, pushed);
+    else clones = clones.map((c) => (c.id === last.id ? pushed : c));
+  }
+
+  return {
+    created: { id: newId(), name: name.trim(), order, track_id: trackId },
+    clones,
+    remap,
+    reordered,
+  };
+}

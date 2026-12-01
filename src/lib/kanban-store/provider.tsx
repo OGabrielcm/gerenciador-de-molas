@@ -17,7 +17,10 @@
 // cascata de delete) em kanban-logic.ts (testada). Slices independentes
 // (card-details, templates, card-colors) compostos via hooks.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { removeCardFiles } from "../attachments-service";
 import { generateDueRoutineCards } from "../routines-service";
+import { toLocalIso } from "../date-utils";
 import {
   Card,
   Column,
@@ -39,6 +42,7 @@ import {
 } from "./kanban-mappers";
 import {
   computeColumnDeletion,
+  planColumnCreation,
   computeReorderOrder,
   computeTrackDeletion,
   computeTrackReorder,
@@ -74,6 +78,12 @@ async function persistMovedCards(after: Card[], movedIds: string[]): Promise<Set
     console.error("[cascade] Falha ao mover cards no Supabase:", firstError);
   }
   return failed;
+}
+
+// Aviso único para escritas que falharam (o estado local já foi desfeito pelo
+// chamador). `id` fixo: várias falhas seguidas não empilham toasts.
+function notifySaveFailed(message = "Não foi possível salvar. A alteração foi desfeita.") {
+  toast.error(message, { id: "kanban-save-failed" });
 }
 
 // Versão anterior de `card` em `before` (ou o próprio card, se não existir).
@@ -254,8 +264,13 @@ export function KanbanProvider({ children }: { children: ReactNode }) {
   const actions = useMemo(
     () => ({
       addCard: async (data: Parameters<KanbanCtx["addCard"]>[0]) => {
-        const userId = await kanbanRepo.getUserId();
-        if (!userId) return;
+        // O id da sessão já está em memória; getUserId() é uma chamada de rede
+        // e, se falhasse, o card sumia sem aviso.
+        const userId = currentUserIdRef.current ?? (await kanbanRepo.getUserId());
+        if (!userId) {
+          notifySaveFailed("Não foi possível criar o card: sessão expirada.");
+          return false;
+        }
         currentUserIdRef.current = userId;
         const { cards } = stateRef.current;
         const now = new Date().toISOString();
@@ -274,28 +289,38 @@ export function KanbanProvider({ children }: { children: ReactNode }) {
         const { data: inserted, error } = await kanbanRepo.tasks.insert(newCard, userId);
         if (error) {
           setCards((cur) => cur.filter((c) => c.id !== tempId));
+          console.error("[addCard] Falha ao salvar no Supabase:", error);
+          notifySaveFailed(`Não foi possível criar o card "${newCard.title}".`);
         } else if (inserted) {
           const real = rowToCard(inserted);
           setCards((cur) => cur.map((c) => (c.id === tempId ? real : c)));
           slicesRef.current.logActivity(real.id, "created", `Card criado: "${real.title}"`);
         }
+        return !error;
       },
 
       updateCard: async (id: string, patch: Partial<Card>) => {
         const now = new Date().toISOString();
         const before = stateRef.current.cards.find((c) => c.id === id);
         setCards((cur) => cur.map((c) => (c.id === id ? { ...c, ...patch, updated_at: now } : c)));
-        const { error: updateError } = await kanbanRepo.tasks.update(id, {
-          ...patch,
-          updated_at: now,
-        });
+        // `undefined` some no JSON e o campo NÃO era limpo no banco (remover o
+        // prazo ou apagar a descrição voltava no reload). No banco, limpar = null.
+        const dbPatch: Record<string, unknown> = { updated_at: now };
+        for (const [key, value] of Object.entries(patch)) {
+          dbPatch[key] = value === undefined ? null : value;
+        }
+        const { error: updateError } = await kanbanRepo.tasks.update(id, dbPatch);
         if (updateError) {
           setCards((cur) => cur.map((c) => (c.id === id && before ? before : c)));
           console.error("[updateCard] Falha ao salvar no Supabase:", updateError);
+          notifySaveFailed();
           return;
         }
         if (before) {
           const logActivity = slicesRef.current.logActivity;
+          if ("date" in patch && !patch.date && before.date) {
+            logActivity(id, "deadline", "Prazo removido");
+          }
           if (patch.title !== undefined && patch.title !== before.title) {
             logActivity(id, "edited", `Título alterado para "${patch.title}"`);
           }
@@ -351,6 +376,7 @@ export function KanbanProvider({ children }: { children: ReactNode }) {
           // Rollback optimistic update.
           setCards((cur) => cur.map((c) => (c.id === id && before ? before : c)));
           console.error("[moveCard] Falha ao salvar no Supabase:", moveError);
+          notifySaveFailed();
           return;
         }
         if (before && before.col !== col) {
@@ -386,17 +412,22 @@ export function KanbanProvider({ children }: { children: ReactNode }) {
           // Rollback optimistic update.
           setCards((cur) => cur.map((c) => (c.id === id ? snapshot : c)));
           console.error("[reorderCard] Falha ao salvar no Supabase:", reorderError);
+          notifySaveFailed();
         }
       },
 
       deleteCard: async (id: string) => {
         const snapshot = stateRef.current.cards.find((c) => c.id === id);
         setCards((cur) => cur.filter((c) => c.id !== id));
+        // Arquivos saem do Storage ANTES da task: a policy do bucket exige que a
+        // task exista, então depois do delete eles ficariam órfãos para sempre.
+        await removeCardFiles([id]);
         const { error: deleteError } = await kanbanRepo.tasks.remove(id);
         if (deleteError) {
           // Rollback optimistic update.
           if (snapshot) setCards((cur) => [...cur, snapshot]);
           console.error("[deleteCard] Falha ao salvar no Supabase:", deleteError);
+          notifySaveFailed("Não foi possível excluir o card.");
         }
       },
 
@@ -415,6 +446,7 @@ export function KanbanProvider({ children }: { children: ReactNode }) {
           // Rollback optimistic update; sem atividade registrada.
           setCards((cur) => cur.map((c) => (c.id === id ? card : c)));
           console.error("[toggleStar] Falha ao salvar no Supabase:", starError);
+          notifySaveFailed();
           return;
         }
         slicesRef.current.logActivity(
@@ -450,6 +482,7 @@ export function KanbanProvider({ children }: { children: ReactNode }) {
         const { data: inserted, error } = await kanbanRepo.tasks.insert(newCard, userId);
         if (error) {
           setCards((cur) => cur.filter((c) => c.id !== tempId));
+          notifySaveFailed("Não foi possível duplicar o card.");
         } else if (inserted) {
           const real = rowToCard(inserted);
           setCards((cur) => cur.map((c) => (c.id === tempId ? real : c)));
@@ -471,6 +504,7 @@ export function KanbanProvider({ children }: { children: ReactNode }) {
         const { data: inserted, error } = await kanbanRepo.trilhas.insert(t, userId);
         if (error) {
           setTrilhas((cur) => cur.filter((x) => x.id !== tempId));
+          notifySaveFailed();
         } else if (inserted) {
           setTrilhas((cur) => cur.map((x) => (x.id === tempId ? rowToTrilha(inserted) : x)));
         }
@@ -484,6 +518,7 @@ export function KanbanProvider({ children }: { children: ReactNode }) {
           // Rollback optimistic update.
           if (snapshot) setTrilhas((cur) => cur.map((t) => (t.id === id ? snapshot : t)));
           console.error("[updateTrilha] Falha ao salvar no Supabase:", updateError);
+          notifySaveFailed();
         }
       },
 
@@ -499,6 +534,7 @@ export function KanbanProvider({ children }: { children: ReactNode }) {
           setTrilhas(trilhasSnapshot);
           setCards(cardsSnapshot);
           console.error("[deleteTrilha] Falha ao salvar no Supabase:", removeError);
+          notifySaveFailed();
           return;
         }
         const { error: tagError } = await kanbanRepo.trilhas.removeTagFromTasks(id);
@@ -524,6 +560,7 @@ export function KanbanProvider({ children }: { children: ReactNode }) {
         );
         if (error) {
           setTracks((cur) => cur.filter((x) => x.id !== tempId));
+          notifySaveFailed();
         } else if (inserted) {
           setTracks((cur) =>
             cur
@@ -543,6 +580,7 @@ export function KanbanProvider({ children }: { children: ReactNode }) {
           // Rollback optimistic update.
           setTracks(snapshot);
           console.error("[updateTrack] Falha ao salvar no Supabase:", updateError);
+          notifySaveFailed();
         }
       },
 
@@ -561,6 +599,7 @@ export function KanbanProvider({ children }: { children: ReactNode }) {
         if (failed) {
           setTracks(snapshot);
           console.error("[reorderTrack] Falha ao salvar no Supabase:", failed.error);
+          notifySaveFailed();
           // As que salvaram voltam ao order antigo (melhor esforço), para o banco
           // não ficar com a renumeração pela metade (orders repetidos).
           const saved = changed.filter((_, i) => !results[i].error);
@@ -588,11 +627,13 @@ export function KanbanProvider({ children }: { children: ReactNode }) {
             return;
           }
         } else {
+          await removeCardFiles(cards.filter((c) => c.track === id).map((c) => c.id));
           const { error: cardsError } = await kanbanRepo.tasks.deleteByTrack(id);
           if (cardsError) {
             setCards(cards);
             setTracks(tracks);
             console.error("[deleteTrack] Falha ao apagar os cards:", cardsError);
+            notifySaveFailed();
             return;
           }
         }
@@ -601,6 +642,7 @@ export function KanbanProvider({ children }: { children: ReactNode }) {
           // Cards já foram movidos/apagados no banco: mantém isso, só a track volta.
           setTracks(tracks);
           console.error("[deleteTrack] Falha ao salvar no Supabase:", removeError);
+          notifySaveFailed();
           return;
         }
         setSelectedAreaIds((ids) => ids.filter((areaId) => areaId !== id));
@@ -612,31 +654,68 @@ export function KanbanProvider({ children }: { children: ReactNode }) {
       },
 
       createColumn: async (name: string, trackId?: string) => {
-        const userId = await kanbanRepo.getUserId();
+        const userId = currentUserIdRef.current ?? (await kanbanRepo.getUserId());
         if (!userId) return;
-        const { columns } = stateRef.current;
-        const tempId = crypto.randomUUID();
-        const scopedCols = trackId
-          ? columns.filter((c) => c.track_id === trackId)
-          : columns.filter((c) => !c.track_id);
-        const order = scopedCols.length ? Math.max(...scopedCols.map((c) => c.order)) + 1 : 5;
-        const newCol: Column = { id: tempId, name: name.trim(), order, track_id: trackId };
-        setColumns((cur) => [...cur, newCol].sort((a, b) => a.order - b.order));
-        const { data: inserted, error } = await kanbanRepo.columns.insert({
-          id: tempId,
-          name: name.trim(),
-          order,
-          user_id: userId,
-          track_id: trackId ?? null,
-        });
-        if (error) {
-          setColumns((cur) => cur.filter((c) => c.id !== tempId));
-        } else if (inserted) {
-          setColumns((cur) =>
-            cur
-              .map((c) => (c.id === tempId ? rowToColumn(inserted) : c))
-              .sort((a, b) => a.order - b.order),
+        const { columns, cards } = stateRef.current;
+        const snapshotColumns = columns;
+        const snapshotCards = cards;
+        const plan = planColumnCreation(columns, name, trackId, () => crypto.randomUUID());
+
+        setColumns(
+          [...columns.map((c) => plan.reordered.get(c.id) ?? c), ...plan.clones, plan.created].sort(
+            (a, b) => a.order - b.order,
+          ),
+        );
+        if (plan.remap.size > 0) {
+          setCards((cur) =>
+            cur.map((c) =>
+              c.track === trackId && plan.remap.has(c.col)
+                ? { ...c, col: plan.remap.get(c.col) as string }
+                : c,
+            ),
           );
+        }
+
+        const toRow = (c: Column) => ({
+          id: c.id,
+          name: c.name,
+          order: c.order,
+          user_id: userId,
+          track_id: c.track_id ?? null,
+          wip_limit: c.wip_limit ?? null,
+        });
+        const rollback = (error: unknown) => {
+          setColumns(snapshotColumns);
+          setCards(snapshotCards);
+          console.error("[createColumn] Falha ao salvar no Supabase:", error);
+          notifySaveFailed("Não foi possível criar a coluna.");
+        };
+
+        // 1) Colunas novas (clones das globais, se houver, + a criada).
+        const { error: insertError } = await kanbanRepo.columns.insertMany(
+          [...plan.clones, plan.created].map(toRow),
+        );
+        if (insertError) return rollback(insertError);
+
+        // 2) Coluna que era a última desce uma posição (a nova entra antes dela).
+        for (const col of plan.reordered.values()) {
+          const { error } = await kanbanRepo.columns.update(col.id, { order: col.order });
+          if (error) console.error("[createColumn] Falha ao reordenar coluna:", error);
+        }
+
+        // 3) Cards da área passam a apontar para os clones. Se algum falhar, o
+        // card continua no banco com a coluna global: o board o mostra na
+        // primeira coluna da área (ver Swimlane) em vez de escondê-lo.
+        if (plan.remap.size > 0) {
+          const moved = snapshotCards.filter((c) => c.track === trackId && plan.remap.has(c.col));
+          const results = await Promise.all(
+            moved.map((c) => kanbanRepo.tasks.update(c.id, { col: plan.remap.get(c.col) })),
+          );
+          const failed = results.find((r) => r.error);
+          if (failed) {
+            console.error("[createColumn] Falha ao mover cards:", failed.error);
+            notifySaveFailed("Alguns cards não foram movidos para as novas colunas da área.");
+          }
         }
       },
 
@@ -663,6 +742,7 @@ export function KanbanProvider({ children }: { children: ReactNode }) {
           // Rollback optimistic update.
           setColumns(snapshot);
           console.error("[updateColumn] Falha ao salvar no Supabase:", updateError);
+          notifySaveFailed();
         }
       },
 
@@ -686,6 +766,7 @@ export function KanbanProvider({ children }: { children: ReactNode }) {
           setColumns(columns);
           return;
         }
+        await removeCardFiles(result.deletedCardIds);
         const deleteResults = await Promise.all(
           result.deletedCardIds.map((cardId) => kanbanRepo.tasks.remove(cardId)),
         );
@@ -698,6 +779,7 @@ export function KanbanProvider({ children }: { children: ReactNode }) {
           setCards((cur) => [...cur, ...cards.filter((c) => notDeleted.has(c.id))]);
           setColumns(columns);
           console.error("[deleteColumn] Falha ao apagar os cards:", deleteFailed.error);
+          notifySaveFailed();
           return;
         }
         const { error: removeError } = await kanbanRepo.columns.remove(id);
@@ -705,6 +787,7 @@ export function KanbanProvider({ children }: { children: ReactNode }) {
           // Cards já foram movidos/apagados no banco: mantém isso, só a coluna volta.
           setColumns(columns);
           console.error("[deleteColumn] Falha ao salvar no Supabase:", removeError);
+          notifySaveFailed();
         }
       },
 
@@ -736,20 +819,33 @@ export function KanbanProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  // Rotinas: uma vez por login, depois que áreas e colunas carregaram, cria os
-  // cards das rotinas do dia. A reserva no banco evita duplicar entre abas.
+  // Rotinas: uma vez por login E por dia, depois que áreas e colunas carregaram,
+  // cria os cards das rotinas do dia. Reexecuta quando a aba volta a ficar
+  // visível em outro dia (aba aberta atravessando a meia-noite). A reserva no
+  // banco evita duplicar entre abas.
   const routinesRanForRef = useRef<string | null>(null);
   useEffect(() => {
     // tracks vazio = load ainda em voo (ex.: login sem reload não volta
     // loading para true). Sem áreas também não há o que gerar.
     if (loading || !user || tracks.length === 0) return;
-    if (routinesRanForRef.current === user.id) return;
-    routinesRanForRef.current = user.id;
-    void generateDueRoutineCards({
-      trackIds: new Set(stateRef.current.tracks.map((t) => t.id)),
-      firstColumnFor: (trackId) => actions.getColumnsForTrack(trackId)[0]?.id,
-      addCard: actions.addCard,
-    });
+    const userId = user.id;
+    const run = () => {
+      const key = `${userId}:${toLocalIso(new Date())}`;
+      if (routinesRanForRef.current === key) return;
+      routinesRanForRef.current = key;
+      void generateDueRoutineCards({
+        trackIds: new Set(stateRef.current.tracks.map((t) => t.id)),
+        firstColumnFor: (trackId) => actions.getColumnsForTrack(trackId)[0]?.id,
+        addCard: actions.addCard,
+      });
+    };
+    run();
+    document.addEventListener("visibilitychange", run);
+    window.addEventListener("focus", run);
+    return () => {
+      document.removeEventListener("visibilitychange", run);
+      window.removeEventListener("focus", run);
+    };
     // Chaveado por user?.id (primitivo estável), como o load acima.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, user?.id, actions, tracks.length]);

@@ -36,6 +36,7 @@ export function AddCardModal({
   templates = [],
   allowTrackPick = false,
   allowColPick = false,
+  defaultDate = "",
   onClose,
   onAdd,
 }: {
@@ -47,13 +48,15 @@ export function AddCardModal({
   templates?: CardTemplate[];
   allowTrackPick?: boolean;
   allowColPick?: boolean;
+  // Prazo pré-preenchido (ex.: hoje, quando o board está no filtro "Hoje").
+  defaultDate?: string;
   onClose: () => void;
   onAdd: (card: AddCardSubmit) => void;
 }) {
   const [title, setTitle] = useState("");
   const [desc, setDesc] = useState("");
   const [prio, setPrio] = useState<Priority>("Média");
-  const [date, setDate] = useState("");
+  const [date, setDate] = useState(defaultDate);
   const [tags, setTags] = useState<string[]>([]);
   const [type, setType] = useState<TaskType>("Task");
   const [trackSel, setTrackSel] = useState<TrackId>(track);
@@ -111,7 +114,7 @@ export function AddCardModal({
       <form
         onClick={(e) => e.stopPropagation()}
         onSubmit={submit}
-        className="w-full max-w-md rounded-xl bg-card p-5 shadow-xl max-h-[90vh] overflow-y-auto"
+        className="w-full max-w-md rounded-xl bg-card p-5 shadow-xl max-h-[90dvh] overflow-y-auto"
       >
         <div className="flex items-center justify-between">
           <h2 className="text-base font-medium text-foreground">{t("add_card")}</h2>

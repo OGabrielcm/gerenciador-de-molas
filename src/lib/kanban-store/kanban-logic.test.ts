@@ -6,6 +6,7 @@ import {
   getVisibleTracks,
   computeTrackReorder,
   isDueTodayOrOverdue,
+  planColumnCreation,
 } from "./kanban-logic";
 import type { Card, Column, Track } from "../kanban-types";
 
@@ -362,5 +363,61 @@ describe("isDueTodayOrOverdue", () => {
   it("exclui card sem prazo ou com prazo futuro", () => {
     expect(isDueTodayOrOverdue(makeCard({ date: undefined }), today, [])).toBe(false);
     expect(isDueTodayOrOverdue(makeCard({ date: "2026-11-24" }), today, [])).toBe(false);
+  });
+});
+
+describe("planColumnCreation", () => {
+  const ids = () => {
+    let n = 0;
+    return () => `new-${++n}`;
+  };
+  const globals: Column[] = [
+    { id: "backlog", name: "Backlog", order: 0 },
+    { id: "doing", name: "Doing", order: 1 },
+    { id: "done", name: "Done", order: 2, wip_limit: 4 },
+  ];
+
+  it("insere a coluna nova antes da última (a de concluído)", () => {
+    const plan = planColumnCreation(globals, " Bloqueado ", undefined, ids());
+    expect(plan.created).toMatchObject({ name: "Bloqueado", order: 2, track_id: undefined });
+    expect([...plan.reordered.values()]).toEqual([{ ...globals[2], order: 3 }]);
+    expect(plan.clones).toEqual([]);
+    expect(plan.remap.size).toBe(0);
+  });
+
+  it("clona as globais na primeira coluna própria de uma área", () => {
+    const plan = planColumnCreation(globals, "Revisão", "t1", ids());
+    expect(plan.clones.map((c) => [c.name, c.order, c.track_id])).toEqual([
+      ["Backlog", 0, "t1"],
+      ["Doing", 1, "t1"],
+      ["Done", 3, "t1"],
+    ]);
+    expect(plan.clones[2].wip_limit).toBe(4);
+    expect(plan.created).toMatchObject({ name: "Revisão", order: 2, track_id: "t1" });
+    // Cards da área deixam as globais e passam a apontar para os clones.
+    expect(plan.remap.get("backlog")).toBe(plan.clones[0].id);
+    expect(plan.remap.get("done")).toBe(plan.clones[2].id);
+    // As globais não são alteradas.
+    expect(plan.reordered.size).toBe(0);
+    // A última coluna da área continua sendo o clone de "Done".
+    const area = [...plan.clones, plan.created].sort((a, b) => a.order - b.order);
+    expect(area[area.length - 1].name).toBe("Done");
+  });
+
+  it("área que já tem colunas próprias não clona nada", () => {
+    const own: Column[] = [
+      { id: "a", name: "A", order: 0, track_id: "t1" },
+      { id: "b", name: "B", order: 1, track_id: "t1" },
+    ];
+    const plan = planColumnCreation([...globals, ...own], "C", "t1", ids());
+    expect(plan.clones).toEqual([]);
+    expect(plan.created.order).toBe(1);
+    expect(plan.reordered.get("b")?.order).toBe(2);
+  });
+
+  it("com menos de duas colunas, acrescenta no fim", () => {
+    const one: Column[] = [{ id: "a", name: "A", order: 3 }];
+    expect(planColumnCreation(one, "B", undefined, ids()).created.order).toBe(4);
+    expect(planColumnCreation([], "A", undefined, ids()).created.order).toBe(5);
   });
 });

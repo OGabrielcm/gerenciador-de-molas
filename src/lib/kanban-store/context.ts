@@ -41,7 +41,8 @@ export interface KanbanCtx {
   // Mensagem do erro da carga inicial (null = sem erro). `reload` refaz a carga.
   loadError: string | null;
   reload: () => void;
-  addCard: (data: AddInput) => void;
+  // Resolve `true` se o card foi persistido, `false` se o insert falhou.
+  addCard: (data: AddInput) => Promise<boolean>;
   updateCard: (id: string, patch: Partial<Card>) => void;
   moveCard: (id: string, col: ColumnId, track?: TrackId) => void;
   reorderCard: (
@@ -76,10 +77,16 @@ export interface KanbanCtx {
   timeLogsByCard: Record<string, TimeLog[]>;
   attachmentsByCard: Record<string, Attachment[]>;
   loadCardDetails: (cardId: string) => Promise<void>;
-  addComment: (cardId: string, text: string) => Promise<void>;
+  // `true` = salvo. Em falha o chamador mantém o rascunho.
+  addComment: (cardId: string, text: string) => Promise<boolean>;
   updateComment: (commentId: string, text: string) => Promise<void>;
   deleteComment: (commentId: string, cardId: string) => Promise<void>;
-  addTimeLog: (cardId: string, minutes: number, note?: string, loggedAt?: string) => Promise<void>;
+  addTimeLog: (
+    cardId: string,
+    minutes: number,
+    note?: string,
+    loggedAt?: string,
+  ) => Promise<boolean>;
   deleteTimeLog: (logId: string, cardId: string) => Promise<void>;
   addAttachment: (cardId: string, file: File) => Promise<void>;
   deleteAttachment: (attachment: Attachment) => Promise<void>;

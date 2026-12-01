@@ -79,7 +79,7 @@ export function DependenciesSection({
               </span>
               <button
                 onClick={() => removeBlocker(b.id)}
-                className="opacity-0 group-hover:opacity-100 rounded p-1 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                className="md:opacity-0 md:group-hover:opacity-100 rounded p-2 md:p-1 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
               >
                 <X className="h-3 w-3" />
               </button>
