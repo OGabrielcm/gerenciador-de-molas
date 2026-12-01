@@ -33,8 +33,13 @@ export function addDays(d: Date, n: number): Date {
 }
 
 export function addMonths(d: Date, n: number): Date {
+  // Ancora no dia 1 antes de trocar o mês e depois clampa o dia: sem isso
+  // 31/01 + 1 mês transbordava para março (fevereiro não tem dia 31).
   const r = new Date(d);
+  r.setDate(1);
   r.setMonth(d.getMonth() + n);
+  const lastDay = new Date(r.getFullYear(), r.getMonth() + 1, 0).getDate();
+  r.setDate(Math.min(d.getDate(), lastDay));
   return r;
 }
 

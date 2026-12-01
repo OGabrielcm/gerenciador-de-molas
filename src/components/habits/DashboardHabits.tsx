@@ -1,8 +1,10 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { toast } from "sonner";
 import { useHabits } from "@/lib/habits-store";
 import { useLocale } from "@/lib/locale-context";
 import { DEFAULT_HABIT_COLOR } from "@/lib/habit-types";
 import { getStreak, getRecordStreak, getMonthlyConsistency, toLogDateSet } from "@/lib/habit-logic";
+import { useToday } from "@/lib/use-today";
 import { StreakBadge } from "./StreakBadge";
 import { HabitHeatmapStrip } from "./HabitHeatmapStrip";
 
@@ -10,14 +12,10 @@ import { HabitHeatmapStrip } from "./HabitHeatmapStrip";
 // agregado de 30 dias e lista com streak atual + recorde por hábito.
 // Não renderiza nada se não houver hábitos (evita seção quebrada).
 export function DashboardHabits() {
-  const { habits, logsByHabit, loading } = useHabits();
+  const { habits, logsByHabit, loading, error } = useHabits();
   const { t } = useLocale();
 
-  const today = useMemo(() => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    return d;
-  }, []);
+  const today = useToday();
 
   const consistency = useMemo(
     () => getMonthlyConsistency(habits, logsByHabit, today),
@@ -25,6 +23,12 @@ export function DashboardHabits() {
   );
 
   // Enquanto carrega ou sem hábitos: não mostra a seção.
+  // Falha de carga não pode parecer "sem hábitos". `id` fixo: um toast só,
+  // mesmo com as duas seções de hábitos montadas.
+  useEffect(() => {
+    if (error) toast.error("Não foi possível carregar os hábitos.", { id: "habits-load-error" });
+  }, [error]);
+
   if (loading || habits.length === 0) return null;
 
   return (

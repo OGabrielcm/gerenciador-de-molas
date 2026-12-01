@@ -5,7 +5,7 @@ import { AppShell } from "@/components/shell/AppShell";
 import { useKanban } from "@/lib/kanban-store";
 import { formatDate, getDeadlineStatus, isArchived, isDoneCard } from "@/lib/kanban-types";
 import { parseLocalDate } from "@/lib/date-utils";
-import { exportToCSV, exportToPDF } from "@/lib/dashboard-export";
+import { exportToCSV } from "@/lib/dashboard-export";
 import { CardDetailModal } from "@/components/kanban/CardDetailModal";
 import { useTheme } from "@/components/theme-provider";
 import { useLocale } from "@/lib/locale-context";
@@ -57,10 +57,6 @@ function DashboardsPage() {
   };
 
   const rows = useMemo(() => {
-    const isGoal = (cardId: string) =>
-      cards.find((c) => c.id === cardId)?.parent_id === null &&
-      cards.some((c) => c.parent_id === cardId);
-
     const query = q.trim().toLowerCase();
     return [...cards]
       .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
@@ -88,7 +84,7 @@ function DashboardsPage() {
         if (priorityFilter !== "all" && c.prio !== priorityFilter) return false;
 
         if (cardTypeFilter !== "all") {
-          const isCardGoal = isGoal(c.id);
+          const isCardGoal = c.type === "Goal";
           if (cardTypeFilter === "task" && isCardGoal) return false;
           if (cardTypeFilter === "goal" && !isCardGoal) return false;
         }
@@ -107,7 +103,10 @@ function DashboardsPage() {
     const active = cards.filter((c) => !isArchived(c, columns));
     const total = active.length;
     const done = active.filter((c) => isDoneCard(c, columns)).length;
-    const completionRate = total > 0 ? Math.round((done / total) * 100) : 0;
+    // Taxa sobre TODOS os cards: `active` exclui os concluídos há mais de 7
+    // dias, então dentro dele a taxa tenderia a 0%.
+    const doneAll = cards.filter((c) => isDoneCard(c, columns)).length;
+    const completionRate = cards.length > 0 ? Math.round((doneAll / cards.length) * 100) : 0;
     const overdue = active.filter((c) => getDeadlineStatus(c, columns) === "overdue").length;
     const today = active.filter((c) => getDeadlineStatus(c, columns) === "today").length;
 
@@ -322,15 +321,6 @@ function DashboardsPage() {
                         className="block w-full px-3 py-1.5 text-left text-xs text-foreground hover:bg-muted"
                       >
                         CSV
-                      </button>
-                      <button
-                        onClick={() => {
-                          exportToPDF(rows, tracks, columns);
-                          setExportOpen(false);
-                        }}
-                        className="block w-full px-3 py-1.5 text-left text-xs text-foreground hover:bg-muted"
-                      >
-                        PDF
                       </button>
                     </div>
                   </>

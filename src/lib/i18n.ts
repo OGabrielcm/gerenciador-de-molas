@@ -237,6 +237,9 @@ const pt = {
   routine_paused: "pausada",
   routine_delete: "Excluir rotina",
   routine_create_error: "Não foi possível criar a rotina.",
+  routine_load_error: "Não foi possível carregar as rotinas.",
+  routine_toggle_error: "Não foi possível atualizar a rotina.",
+  routine_delete_error: "Não foi possível excluir a rotina.",
   routine_delete_confirm: "Excluir esta rotina? Os cards já criados continuam no board.",
   // ── Calendar ──
   upcoming_deadlines: "Próximos prazos",
@@ -524,6 +527,9 @@ const en = {
   routine_paused: "paused",
   routine_delete: "Delete routine",
   routine_create_error: "Could not create the routine.",
+  routine_load_error: "Could not load routines.",
+  routine_toggle_error: "Could not update the routine.",
+  routine_delete_error: "Could not delete the routine.",
   routine_delete_confirm: "Delete this routine? Cards already created stay on the board.",
   // ── Calendar ──
   upcoming_deadlines: "Upcoming deadlines",

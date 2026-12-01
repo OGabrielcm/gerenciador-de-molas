@@ -24,6 +24,7 @@ import {
   addMonths,
   isSameDay,
 } from "@/lib/date-utils";
+import { useToday } from "@/lib/use-today";
 
 export const Route = createFileRoute("/habits")({
   component: HabitsPage,
@@ -35,11 +36,7 @@ function HabitsPage() {
   const { t } = useLocale();
   const [adding, setAdding] = useState(false);
 
-  const today = useMemo(() => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    return d;
-  }, []);
+  const today = useToday();
 
   return (
     <AppShell>

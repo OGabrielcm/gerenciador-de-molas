@@ -38,3 +38,12 @@ export function getDueRoutineDate(
   }
   return null;
 }
+
+// Valor de `last_generated_date` ao RETOMAR uma rotina pausada: ontem (ou a
+// última geração, se for mais recente). Assim a rotina só gera a partir de
+// hoje — sem isso, retomar na quarta uma rotina de segunda criava um card
+// retroativo já vencido.
+export function getResumeLastGenerated(lastGenerated: string | null, todayIso: string): string {
+  const yesterday = toLocalIso(addDays(parseLocalDate(todayIso), -1));
+  return lastGenerated && lastGenerated > yesterday ? lastGenerated : yesterday;
+}

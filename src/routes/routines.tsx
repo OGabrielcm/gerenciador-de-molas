@@ -8,7 +8,8 @@ import { useAuth } from "@/lib/auth-store";
 import { useLocale } from "@/lib/locale-context";
 import type { Weekday } from "@/lib/habit-types";
 import { PRIORITIES, type Priority } from "@/lib/kanban-types";
-import type { Routine } from "@/lib/routine-types";
+import { getResumeLastGenerated, type Routine } from "@/lib/routine-types";
+import { toLocalIso } from "@/lib/date-utils";
 import {
   addRoutine,
   deleteRoutine,
@@ -31,13 +32,20 @@ function RoutinesPage() {
   const WEEKDAYS = locale === "pt" ? WEEKDAYS_PT : WEEKDAYS_EN;
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [adding, setAdding] = useState(false);
 
   useEffect(() => {
     fetchRoutines().then((list) => {
-      setRoutines(list);
+      if (list) setRoutines(list);
+      else {
+        setLoadFailed(true);
+        toast.error(t("routine_load_error"));
+      }
       setLoading(false);
     });
+    // Carga única na montagem; `t` só é usado para a mensagem de erro.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Rotina nova marcada para hoje já gera o card agora (a reserva no banco
@@ -48,20 +56,35 @@ function RoutinesPage() {
       firstColumnFor: (id) => getColumnsForTrack(id)[0]?.id,
       addCard,
     });
-    setRoutines(await fetchRoutines());
+    const list = await fetchRoutines();
+    if (list) setRoutines(list);
   };
 
   const toggleActive = async (r: Routine) => {
-    setRoutines((cur) => cur.map((x) => (x.id === r.id ? { ...x, active: !r.active } : x)));
-    if (!(await setRoutineActive(r.id, !r.active))) {
+    // Ao retomar, marca como gerada até ontem: só gera a partir de hoje, sem
+    // card retroativo já vencido.
+    const resumedFrom = r.active
+      ? undefined
+      : getResumeLastGenerated(r.last_generated_date, toLocalIso(new Date()));
+    const next: Routine = {
+      ...r,
+      active: !r.active,
+      last_generated_date: resumedFrom ?? r.last_generated_date,
+    };
+    setRoutines((cur) => cur.map((x) => (x.id === r.id ? next : x)));
+    if (!(await setRoutineActive(r.id, next.active, resumedFrom))) {
       setRoutines((cur) => cur.map((x) => (x.id === r.id ? r : x)));
+      toast.error(t("routine_toggle_error"));
     }
   };
 
   const remove = async (r: Routine) => {
     if (!confirm(t("routine_delete_confirm"))) return;
     setRoutines((cur) => cur.filter((x) => x.id !== r.id));
-    if (!(await deleteRoutine(r.id))) setRoutines((cur) => [...cur, r]);
+    if (!(await deleteRoutine(r.id))) {
+      setRoutines((cur) => [...cur, r]);
+      toast.error(t("routine_delete_error"));
+    }
   };
 
   return (
@@ -96,6 +119,10 @@ function RoutinesPage() {
         {loading ? (
           <p className="rounded-lg border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
             {t("routine_loading")}
+          </p>
+        ) : loadFailed && routines.length === 0 ? (
+          <p className="rounded-lg border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
+            {t("routine_load_error")}
           </p>
         ) : routines.length === 0 && !adding ? (
           <p className="rounded-lg border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">

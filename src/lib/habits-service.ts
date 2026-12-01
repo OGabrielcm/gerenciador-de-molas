@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { supabase } from "./supabase";
 import type { Habit, HabitLog, Frequency } from "./habit-types";
 
@@ -45,9 +46,12 @@ export async function addHabit(
     .insert({ user_id: userId, name: trimmed, color, frequency, archived: false })
     .select()
     .single();
-  if (!error && data) {
-    setHabits((cur) => [...cur, data as Habit]);
+  if (error || !data) {
+    console.error("Falha ao criar hábito:", error);
+    toast.error("Não foi possível criar o hábito.");
+    return;
   }
+  setHabits((cur) => [...cur, data as Habit]);
 }
 
 export async function deleteHabit(
@@ -101,6 +105,7 @@ export async function toggleLog(
     if (error) {
       // rollback: devolve o log removido
       console.error("Falha ao desmarcar hábito:", error);
+      toast.error("Não foi possível desmarcar o hábito.");
       setLogs((cur) => ({
         ...cur,
         [habitId]: [existing, ...(cur[habitId] ?? []).filter((l) => l.id !== existing.id)],
@@ -127,6 +132,8 @@ export async function toggleLog(
       .single();
     if (error || !data) {
       // rollback
+      console.error("Falha ao marcar hábito:", error);
+      toast.error("Não foi possível marcar o hábito.");
       setLogs((cur) => ({
         ...cur,
         [habitId]: (cur[habitId] ?? []).filter((l) => l.id !== tempId),
