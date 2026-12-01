@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getDueRoutineDate } from "./routine-types";
+import { getDueRoutineDate, getResumeLastGenerated } from "./routine-types";
 
 // 2026-11-23 é segunda-feira (1). 2026-11-20 é sexta (5).
 const MONDAY = "2026-11-23";
@@ -31,5 +31,25 @@ describe("getDueRoutineDate", () => {
 
   it("sem dias marcados, não gera", () => {
     expect(getDueRoutineDate([], null, "2026-11-01", MONDAY)).toBeNull();
+  });
+});
+
+describe("getResumeLastGenerated", () => {
+  // 2026-11-25 é quarta-feira.
+  const WEDNESDAY = "2026-11-25";
+
+  it("retomar na quarta uma rotina de segunda não gera card retroativo", () => {
+    const last = getResumeLastGenerated("2026-11-16", WEDNESDAY);
+    expect(last).toBe("2026-11-24");
+    expect(getDueRoutineDate([1], last, "2026-11-01", WEDNESDAY)).toBeNull();
+  });
+
+  it("retomar no próprio dia marcado ainda gera o card de hoje", () => {
+    const last = getResumeLastGenerated(null, WEDNESDAY);
+    expect(getDueRoutineDate([3], last, "2026-11-01", WEDNESDAY)).toBe(WEDNESDAY);
+  });
+
+  it("não regride a data se o card de hoje já foi gerado", () => {
+    expect(getResumeLastGenerated(WEDNESDAY, WEDNESDAY)).toBe(WEDNESDAY);
   });
 });

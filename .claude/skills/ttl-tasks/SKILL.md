@@ -19,7 +19,7 @@ echo $TTL_API_KEY | head -c 8  # deve mostrar os primeiros 8 chars da key
 
 ### 1. Listar tracks e colunas
 
-Sempre chame isso primeiro para obter os IDs corretos de track antes de criar uma task.
+**Sempre** chame isso primeiro: `track` é obrigatório ao criar uma task e precisa ser o UUID de uma área existente.
 
 ```bash
 curl -s "https://true-to-life-draw.vercel.app/api/tracks" \
@@ -35,7 +35,7 @@ Retorna:
 }
 ```
 
-**IDs de coluna padrão:** `backlog`, `todo`, `inprogress`, `review`, `done`
+**Colunas válidas de uma área:** as colunas com `track_id` igual ao UUID da área; se a área não tiver nenhuma, valem as colunas globais (`track_id: null`, normalmente `backlog`, `todo`, `inprogress`, `review`, `done`). A primeira (menor `order`) é a padrão; a última é a de "concluído".
 
 ---
 
@@ -56,15 +56,17 @@ curl -s -X POST "https://true-to-life-draw.vercel.app/api/tasks" \
   }'
 ```
 
-**Campos obrigatórios:** `title`
+**Campos obrigatórios:** `title` e `track`
 
 **Valores válidos:**
 
-- `col`: `backlog` | `todo` | `inprogress` | `review` | `done`
+- `track`: UUID de uma área retornada por `/api/tracks` — obrigatório, nunca mande vazio
+- `col`: ID de uma coluna válida para a área (ver seção 1). Se omitido, a API usa a primeira coluna da área
 - `prio`: `Alta` | `Média` | `Baixa`
 - `type`: `Task` | `Goal`
 - `date`: formato `YYYY-MM-DD` (opcional)
-- `track`: UUID do track (use `/api/tracks` para listar) — deixar vazio (`""`) se não souber
+
+Valores inválidos retornam **400** com a lista do que é aceito (áreas ou colunas válidas) — corrija e reenvie; não tente adivinhar.
 
 Retorna a task criada com `id` e todos os campos.
 
@@ -85,10 +87,18 @@ curl -s "https://true-to-life-draw.vercel.app/api/tasks?col=backlog" \
 curl -s "https://true-to-life-draw.vercel.app/api/tasks?prio=Alta" \
   -H "Authorization: Bearer $TTL_API_KEY"
 
-# Tasks estreladas
+# Filtrar por área
+curl -s "https://true-to-life-draw.vercel.app/api/tasks?track=UUID_DO_TRACK" \
+  -H "Authorization: Bearer $TTL_API_KEY"
+
+# Tasks estreladas (starred=false lista as não estreladas)
 curl -s "https://true-to-life-draw.vercel.app/api/tasks?starred=true" \
   -H "Authorization: Bearer $TTL_API_KEY"
 ```
+
+---
+
+> Editar ou concluir tasks não está disponível via REST: use as tools `update_task` e `complete_task` do servidor MCP (`/api/mcp`), se ele estiver conectado.
 
 ---
 
@@ -96,10 +106,10 @@ curl -s "https://true-to-life-draw.vercel.app/api/tasks?starred=true" \
 
 Se Gabriel não especificar:
 
-- **col** → usar `backlog`
+- **col** → omitir (a API usa a primeira coluna da área)
 - **prio** → usar `Média`
 - **type** → usar `Task`
-- **track** → chamar `/api/tracks` primeiro e perguntar em qual track colocar, OU usar o primeiro track da lista se o contexto for claro
+- **track** → chamar `/api/tracks` primeiro e escolher a área pelo nome se o contexto for claro; se não for, perguntar em qual área colocar. Nunca criar sem `track` (card sem área válida fica invisível no board)
 
 ---
 
@@ -110,16 +120,17 @@ Se Gabriel não especificar:
 ```bash
 # 1. Buscar tracks
 curl -s ".../api/tracks" -H "Authorization: Bearer $TTL_API_KEY"
-# 2. Criar no backlog com prio Alta
+# 2. Criar na primeira coluna da área (col omitido) com prio Alta
 curl -s -X POST ".../api/tasks" \
   -H "Authorization: Bearer $TTL_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"title":"Revisar relatório mensal","col":"backlog","prio":"Alta","track":"<uuid-trabalho>"}'
+  -d '{"title":"Revisar relatório mensal","prio":"Alta","track":"<uuid-trabalho>"}'
 ```
 
 **Gabriel:** "Quais tasks estão in progress?"
 
 ```bash
+# col é o ID real da coluna na área (confira em /api/tracks)
 curl -s ".../api/tasks?col=inprogress" -H "Authorization: Bearer $TTL_API_KEY"
 ```
 

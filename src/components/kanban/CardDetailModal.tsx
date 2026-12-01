@@ -164,6 +164,19 @@ export function CardDetailModal({
           setEditDesc(card.desc ?? "");
           return;
         }
+        // Diálogo de confirmação aberto: o Escape é dele, não do modal.
+        if (document.querySelector('[role="alertdialog"]')) return;
+        // Escape dentro de um campo (comentário, checklist, busca de
+        // dependência, nome do template) só sai do campo; fechar o modal
+        // inteiro ali descartava o que estava sendo digitado.
+        const el = e.target as HTMLElement | null;
+        if (
+          el &&
+          (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT")
+        ) {
+          el.blur();
+          return;
+        }
         onClose();
         return;
       }
@@ -203,6 +216,19 @@ export function CardDetailModal({
     setEditingDesc(false);
   };
 
+  // Fechar pelo X ou clicando fora salva a descrição em edição (antes o texto
+  // digitado era descartado em silêncio). Cancelar continua sendo o botão
+  // "Cancelar" ou Escape.
+  const closeModal = () => {
+    if (editingDesc && editDesc.trim() !== (card.desc ?? "")) {
+      onUpdate(card.id, { desc: editDesc.trim() || undefined });
+    }
+    onClose();
+  };
+  // Só fecha se o clique COMEÇOU e terminou no fundo: selecionar texto
+  // arrastando e soltar fora do painel não pode fechar o modal.
+  const pressedOnBackdrop = useRef(false);
+
   const prioRaw = PRIO_COLORS[card.prio];
   const prio =
     theme === "dark"
@@ -218,15 +244,18 @@ export function CardDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-10 bg-foreground/20 backdrop-blur-sm"
-      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-start justify-center p-0 sm:p-4 sm:pt-10 bg-foreground/20 backdrop-blur-sm"
+      onMouseDown={(e) => {
+        pressedOnBackdrop.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && pressedOnBackdrop.current) closeModal();
+      }}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="modal-enter w-full max-w-4xl rounded-xl bg-card shadow-2xl max-h-[88vh] flex flex-col overflow-hidden border border-border"
-      >
+      {/* Mobile: tela cheia (dvh acompanha as barras do Safari). sm+: painel. */}
+      <div className="modal-enter w-full max-w-4xl h-dvh max-h-dvh sm:h-auto sm:max-h-[88dvh] rounded-none sm:rounded-xl bg-card shadow-2xl flex flex-col overflow-hidden border-0 sm:border border-border">
         {/* ── HEADER ── */}
-        <div className="flex-shrink-0 px-6 pt-5 pb-4 border-b border-border">
+        <div className="flex-shrink-0 px-4 sm:px-6 pt-4 sm:pt-5 pb-4 border-b border-border">
           <div className="flex items-start gap-3">
             <div className="flex-1 min-w-0">
               {/* Eyebrow */}
@@ -299,7 +328,7 @@ export function CardDetailModal({
                               onSetCardColor!(card.id, preset.name);
                               setColorOpen(false);
                             }}
-                            className="h-6 w-6 rounded transition-transform hover:scale-110"
+                            className="h-8 w-8 md:h-6 md:w-6 rounded transition-transform hover:scale-110"
                             style={{
                               backgroundColor: preset.bg,
                               border:
@@ -338,8 +367,8 @@ export function CardDetailModal({
                 />
               </button>
               <button
-                onClick={onClose}
-                className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                onClick={closeModal}
+                className="rounded-md p-2.5 md:p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                 aria-label={t("close")}
               >
                 <X className="h-4 w-4" />
@@ -348,10 +377,12 @@ export function CardDetailModal({
           </div>
         </div>
 
-        {/* ── BODY: two-column on md+, stacked on mobile ── */}
-        <div className="flex-1 overflow-hidden flex flex-col md:flex-row">
+        {/* ── BODY: duas colunas com scroll próprio em md+. No mobile é UM único
+            scroller com tudo empilhado: dois painéis com scroll próprio deixavam
+            o conteúdo com ~40px de altura e cortavam "Mover"/"Excluir". ── */}
+        <div className="flex-1 min-h-0 overflow-y-auto md:overflow-hidden flex flex-col md:flex-row">
           {/* ── LEFT: description + tabs ── */}
-          <div className="flex-1 overflow-y-auto px-6 py-5 min-w-0">
+          <div className="shrink-0 md:shrink md:flex-1 md:overflow-y-auto px-4 sm:px-6 py-5 min-w-0">
             {/* Goal progress */}
             {card.type === "Goal" &&
               (() => {
@@ -416,7 +447,7 @@ export function CardDetailModal({
               ) : card.desc ? (
                 <div
                   onClick={() => setEditingDesc(true)}
-                  className="text-sm text-card-foreground/80 prose prose-sm dark:prose-invert cursor-text hover:bg-muted/40 rounded p-1 -mx-1"
+                  className="text-sm text-card-foreground/80 whitespace-pre-line break-words cursor-text hover:bg-muted/40 rounded p-1 -mx-1"
                   dangerouslySetInnerHTML={{ __html: renderMarkdown(card.desc) }}
                 />
               ) : (
@@ -430,7 +461,7 @@ export function CardDetailModal({
             </div>
 
             {/* Tabs */}
-            <div className="flex gap-0 border-b -mx-6 px-6 mb-5">
+            <div className="flex gap-0 border-b -mx-4 px-4 sm:-mx-6 sm:px-6 mb-5 overflow-x-auto overflow-y-hidden">
               {TABS.map((tab) => (
                 <button
                   key={tab.id}
@@ -442,7 +473,9 @@ export function CardDetailModal({
                   }`}
                   style={{ fontFamily: "var(--font-display)", letterSpacing: "0.06em" }}
                 >
-                  <span className="mr-1 opacity-30 text-[9px] font-mono">{tab.shortcut}</span>
+                  <span className="mr-1 hidden opacity-30 text-[9px] font-mono md:inline">
+                    {tab.shortcut}
+                  </span>
                   {tab.label}
                   {tabCounts[tab.id] && (
                     <span
@@ -479,7 +512,7 @@ export function CardDetailModal({
           </div>
 
           {/* ── RIGHT SIDEBAR ── */}
-          <div className="w-full md:w-64 flex-shrink-0 border-t md:border-t-0 md:border-l border-border overflow-y-auto px-4 py-5 space-y-5">
+          <div className="w-full md:w-64 flex-shrink-0 border-t md:border-t-0 md:border-l border-border md:overflow-y-auto px-4 py-5 space-y-5">
             {/* Priority */}
             <div>
               <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-1.5">
@@ -516,7 +549,8 @@ export function CardDetailModal({
                 {card.date && (
                   <button
                     onClick={() => onUpdate(card.id, { date: undefined })}
-                    className="text-muted-foreground hover:text-foreground"
+                    aria-label="Remover prazo"
+                    className="rounded p-2 md:p-0.5 text-muted-foreground hover:text-foreground"
                   >
                     <X className="h-3 w-3" />
                   </button>

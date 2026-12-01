@@ -293,6 +293,17 @@
   }
 }
 
+/* Mobile: o Safari do iOS dá zoom ao focar um campo com fonte menor que 16px
+   e não desfaz o zoom depois. Fora de @layer para vencer os utilitários
+   text-xs/text-sm aplicados nos campos. */
+@media (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 /* ── Nav item states — theme-aware ── */
 /* Light mode: usa preto/20 para hover e preto/10 para ativo */
 .nav-item-active {

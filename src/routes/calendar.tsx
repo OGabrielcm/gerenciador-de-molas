@@ -23,6 +23,7 @@ import {
   isSameDay,
   parseLocalDate,
 } from "@/lib/date-utils";
+import { useToday } from "@/lib/use-today";
 
 export const Route = createFileRoute("/calendar")({
   component: CalendarPage,
@@ -83,18 +84,16 @@ function CalendarPage() {
   ];
   const MONTHS = locale === "pt" ? MONTHS_PT : MONTHS_EN;
 
-  const [view, setView] = useState<ViewMode>("month");
+  const [view, setView] = useState<ViewMode>(() =>
+    window.matchMedia("(max-width: 767px)").matches ? "list" : "month",
+  );
   const [cursor, setCursor] = useState<Date>(() => {
     const d = new Date();
     d.setHours(0, 0, 0, 0);
     return d;
   });
   const [openId, setOpenId] = useState<string | null>(null);
-  const today = useMemo(() => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    return d;
-  }, []);
+  const today = useToday();
 
   // Apenas cards com prazo e não arquivados
   const datedCards = useMemo(

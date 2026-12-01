@@ -84,4 +84,29 @@ describe("renderMarkdown", () => {
     expect(result).toContain("line one");
     expect(result).toContain("line two");
   });
+
+  it("keeps underscores and asterisks inside link URLs", () => {
+    const result = renderMarkdown("[doc](https://ex.com/my_file_name) e [b](https://ex.com/a*b*c)");
+    expect(result).toContain('href="https://ex.com/my_file_name"');
+    expect(result).toContain('href="https://ex.com/a*b*c"');
+  });
+
+  it("does not italicize snake_case or arithmetic", () => {
+    expect(renderMarkdown("usar snake_case_var aqui")).toBe("usar snake_case_var aqui");
+    expect(renderMarkdown("2 * 3 * 4")).toBe("2 * 3 * 4");
+  });
+
+  it("still applies emphasis next to punctuation", () => {
+    expect(renderMarkdown("(_nota_), **forte**!")).toBe("(<em>nota</em>), <strong>forte</strong>!");
+  });
+
+  it("emits list items without newlines between them", () => {
+    expect(renderMarkdown("antes\n- a\n- b\ndepois")).toBe(
+      'antes<ul class="ml-4 list-disc"><li>a</li><li>b</li></ul>depois',
+    );
+  });
+
+  it("ignores stray control markers typed by the user", () => {
+    expect(renderMarkdown("a\u00000\u0000b")).toBe("a0b");
+  });
 });

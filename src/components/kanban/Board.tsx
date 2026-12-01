@@ -225,7 +225,7 @@ export function Board() {
     // dispositivo; o dark não tem shadow base, então não muda nada lá.
     <div className={`flex flex-col${draggingId ? " kb-dragging" : ""}`}>
       {/* Filter bar */}
-      <div className="sticky top-12 z-[5] border-b bg-background/80 px-3 py-2 backdrop-blur sm:px-6">
+      <div className="sticky top-[52px] z-[5] border-b bg-background/80 px-3 py-2 backdrop-blur sm:px-6">
         <div className="flex items-center gap-1.5">
           {/* Chip "Hoje": prazo hoje + vencidos */}
           <button
@@ -479,8 +479,15 @@ export function Board() {
           trilhas={trilhas}
           goals={goals}
           templates={templates}
+          // No filtro "Hoje" o card nasce com prazo hoje; se o prazo for
+          // apagado, o board volta para "Todos" — senão o card recém-criado
+          // sumiria da tela e pareceria que nada foi salvo.
+          defaultDate={todayOnly ? toLocalIso(new Date()) : ""}
           onClose={() => setAdding(null)}
-          onAdd={addCard}
+          onAdd={(data) => {
+            if (todayOnly && !data.date) setTodayOnly(false);
+            void addCard(data);
+          }}
         />
       )}
       {liveOpenCard && (
@@ -808,11 +815,20 @@ function Swimlane({
       </div>
 
       {!collapsed && !trackDrag.active && (
-        <div className="flex gap-3 overflow-x-auto p-3 pb-4">
-          {columns.map((col) => {
-            const colCards = cards
-              .filter((c) => c.col === col.id)
-              .sort((a, b) => a.order - b.order);
+        <div className="flex snap-x snap-mandatory scroll-pl-3 gap-3 overflow-x-auto p-3 pb-4 md:snap-none">
+          {columns.map((col, colIndex) => {
+            // Card apontando para uma coluna que a área não mostra (criado pela
+            // API com coluna antiga, remapeamento que falhou) aparece na
+            // primeira coluna em vez de ficar invisível.
+            const belongsHere = (c: Card) =>
+              c.col === col.id || (colIndex === 0 && !columns.some((k) => k.id === c.col));
+            const colCards = cards.filter(belongsHere).sort((a, b) => a.order - b.order);
+            // WIP conta TODOS os cards da coluna, não só os visíveis no filtro
+            // atual ("Hoje", busca, etiqueta) — senão o limite nunca dispara.
+            const wipCount = allCards.filter(
+              (c) => c.track === track.id && belongsHere(c) && !isArchived(c, columns),
+            ).length;
+            const overWip = !!col.wip_limit && wipCount > col.wip_limit;
             const isOver = dragOver?.track === track.id && dragOver?.col === col.id;
             return (
               <div
@@ -835,8 +851,8 @@ function Swimlane({
                   setDragOver(null);
                   setDraggingId(null);
                 }}
-                className={`flex w-[220px] shrink-0 flex-col rounded-lg border transition-colors sm:w-[260px] md:w-auto md:flex-1 ${
-                  col.wip_limit && colCards.length > col.wip_limit ? "border-destructive/50" : ""
+                className={`flex w-[78vw] max-w-[320px] shrink-0 snap-start flex-col rounded-lg border transition-colors sm:w-[260px] md:w-auto md:max-w-none md:flex-1 ${
+                  overWip ? "border-destructive/50" : ""
                 }`}
                 style={{
                   minWidth: "180px",
@@ -855,13 +871,12 @@ function Swimlane({
                     </h3>
                     <span
                       className={`rounded-sm px-1.5 py-0.5 text-[10px] font-mono font-medium ${
-                        col.wip_limit && colCards.length > col.wip_limit
+                        overWip
                           ? "bg-orange-500/15 text-orange-500"
                           : "bg-muted text-muted-foreground"
                       }`}
                     >
-                      {colCards.length}
-                      {col.wip_limit ? `/${col.wip_limit}` : ""}
+                      {col.wip_limit ? `${wipCount}/${col.wip_limit}` : colCards.length}
                     </span>
                   </div>
                 </div>

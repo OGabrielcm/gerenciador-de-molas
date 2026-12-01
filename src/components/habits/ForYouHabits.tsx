@@ -1,24 +1,22 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { toast } from "sonner";
 import { Check, AlertTriangle } from "lucide-react";
 import { useHabits } from "@/lib/habits-store";
 import { useLocale } from "@/lib/locale-context";
 import { DEFAULT_HABIT_COLOR } from "@/lib/habit-types";
 import { isScheduled, getStreak, toLogDateSet } from "@/lib/habit-logic";
 import { toLocalIso } from "@/lib/date-utils";
+import { useToday } from "@/lib/use-today";
 
 const STREAK_RISK_THRESHOLD = 2; // streak ativo ≥2 dias dispara o alerta
 
 // Bloco contextual de hábitos no For You (Bloco 7.2): contagem do dia +
 // pendentes + alerta de streak em risco. Não renderiza sem hábitos.
 export function ForYouHabits() {
-  const { habits, logsByHabit, loading, toggleLog } = useHabits();
+  const { habits, logsByHabit, loading, error, toggleLog } = useHabits();
   const { t } = useLocale();
 
-  const today = useMemo(() => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    return d;
-  }, []);
+  const today = useToday();
   const todayIso = toLocalIso(today);
 
   const { scheduledToday, doneToday, pending, atRisk } = useMemo(() => {
@@ -34,6 +32,12 @@ export function ForYouHabits() {
       .filter((x) => x.streak >= STREAK_RISK_THRESHOLD);
     return { scheduledToday: scheduled, doneToday: done, pending: pend, atRisk: risk };
   }, [habits, logsByHabit, today, todayIso]);
+
+  // Falha de carga não pode parecer "sem hábitos". `id` fixo: um toast só,
+  // mesmo com as duas seções de hábitos montadas.
+  useEffect(() => {
+    if (error) toast.error("Não foi possível carregar os hábitos.", { id: "habits-load-error" });
+  }, [error]);
 
   if (loading || habits.length === 0) return null;
 

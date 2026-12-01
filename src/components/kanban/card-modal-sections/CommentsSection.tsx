@@ -11,10 +11,10 @@ export function CommentsSection({ cardId }: { cardId: string }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
 
-  const submit = () => {
+  // O rascunho só é limpo depois que o comentário foi salvo.
+  const submit = async () => {
     if (!text.trim()) return;
-    addComment(cardId, text);
-    setText("");
+    if (await addComment(cardId, text)) setText("");
   };
 
   const startEdit = (id: string, current: string) => {
@@ -64,16 +64,16 @@ export function CommentsSection({ cardId }: { cardId: string }) {
               <>
                 <div className="flex items-start justify-between gap-2">
                   <p className="flex-1 whitespace-pre-wrap text-sm text-foreground">{c.text}</p>
-                  <div className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100">
+                  <div className="flex shrink-0 items-center gap-0.5 md:opacity-0 md:group-hover:opacity-100">
                     <button
                       onClick={() => startEdit(c.id, c.text)}
-                      className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                      className="rounded p-2 md:p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
                     >
                       <Pencil className="h-3 w-3" />
                     </button>
                     <button
                       onClick={() => deleteComment(c.id, cardId)}
-                      className="rounded p-1 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                      className="rounded p-2 md:p-1 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
                     >
                       <Trash2 className="h-3 w-3" />
                     </button>

@@ -28,7 +28,7 @@ export function TemplatesModal({ onClose }: { onClose: () => void }) {
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-xl bg-card p-5 shadow-xl max-h-[80vh] flex flex-col"
+        className="w-full max-w-md rounded-xl bg-card p-5 shadow-xl max-h-[80dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">

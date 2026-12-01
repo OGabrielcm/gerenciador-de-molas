@@ -3,6 +3,7 @@ import { Pencil, Plus, Trash2, Check, X } from "lucide-react";
 import { TRACK_COLOR_PRESETS, Track, TrackColorPreset } from "@/lib/kanban-types";
 import { useTheme } from "@/components/theme-provider";
 import { useLocale } from "@/lib/locale-context";
+import { useKanban } from "@/lib/kanban-store";
 
 function findPreset(track: { bg: string; border: string; fg: string }): TrackColorPreset {
   return (
@@ -58,6 +59,18 @@ export function TracksModal({
 }) {
   const { theme } = useTheme();
   const { t } = useLocale();
+  const { cards } = useKanban();
+  // Excluir uma área não é só apagar o nome: os cards dela vão para a primeira
+  // área restante, ou são apagados se ela for a última. A confirmação diz isso.
+  const deleteWarning = (trackId: string) => {
+    const count = cards.filter((c) => c.track === trackId).length;
+    if (count === 0) return t("delete_confirm");
+    const dest = tracks.find((tr) => tr.id !== trackId);
+    const noun = count === 1 ? "card" : "cards";
+    return dest
+      ? `Excluir? ${count} ${noun} ${count === 1 ? "vai" : "vão"} para "${dest.name}".`
+      : `Excluir? ${count} ${noun} ${count === 1 ? "será apagado" : "serão apagados"}.`;
+  };
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editPreset, setEditPreset] = useState<TrackColorPreset>(TRACK_COLOR_PRESETS[0]);
@@ -114,7 +127,7 @@ export function TracksModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-xl bg-card p-5 shadow-xl max-h-[90vh] overflow-y-auto"
+        className="w-full max-w-lg rounded-xl bg-card p-5 shadow-xl max-h-[90dvh] overflow-y-auto"
       >
         <h2 className="text-base font-medium text-foreground">{t("manage_tracks")}</h2>
         <p className="mt-1 text-xs text-muted-foreground">{t("manage_tracks_desc")}</p>
@@ -175,7 +188,7 @@ export function TracksModal({
                       {isConfirming ? (
                         <>
                           <span className="text-xs text-muted-foreground">
-                            {t("delete_confirm")}
+                            {deleteWarning(track.id)}
                           </span>
                           <button
                             onClick={() => {

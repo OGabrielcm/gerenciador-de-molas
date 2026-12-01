@@ -1,17 +1,19 @@
 // Helpers puros de mapeamento row↔modelo e cálculo de ordem.
 // Extraídos verbatim de kanban-store.tsx (sem mudança de comportamento).
-import { Card, Column, ColumnId, Track, TrackId, Trilha } from "../kanban-types";
+import { Card, Column, ColumnId, PRIORITIES, Track, TrackId, Trilha } from "../kanban-types";
 
 export function rowToCard(row: Record<string, unknown>): Card {
   return {
     id: row.id as string,
     col: row.col as ColumnId,
     track: row.track as TrackId,
-    type: (row.type as Card["type"]) ?? "Task",
+    // Valor fora do enum (linha gravada por fora, ex.: API antiga) cairia em
+    // PRIO_COLORS[undefined] e derrubaria o board inteiro: normaliza na leitura.
+    type: row.type === "Goal" ? "Goal" : "Task",
     parent_id: row.parent_id as string | undefined,
     title: row.title as string,
     desc: row.desc as string | undefined,
-    prio: row.prio as Card["prio"],
+    prio: PRIORITIES.includes(row.prio as Card["prio"]) ? (row.prio as Card["prio"]) : "Média",
     date: row.date as string | undefined,
     starred: (row.starred as boolean) ?? false,
     tags: (row.tags as string[]) ?? [],

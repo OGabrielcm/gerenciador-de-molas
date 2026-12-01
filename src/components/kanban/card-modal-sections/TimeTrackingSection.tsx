@@ -17,12 +17,13 @@ export function TimeTrackingSection({ cardId }: { cardId: string }) {
 
   const total = useMemo(() => logs.reduce((acc, l) => acc + l.minutes, 0), [logs]);
 
-  const submit = () => {
+  const submit = async () => {
     const h = parseInt(hours || "0", 10);
     const m = parseInt(minutes || "0", 10);
     const totalMin = (isNaN(h) ? 0 : h) * 60 + (isNaN(m) ? 0 : m);
     if (totalMin <= 0) return;
-    addTimeLog(cardId, totalMin, note || undefined, date);
+    // O formulário só é limpo depois que o registro foi salvo.
+    if (!(await addTimeLog(cardId, totalMin, note || undefined, date))) return;
     setHours("");
     setMinutes("");
     setNote("");
@@ -56,7 +57,7 @@ export function TimeTrackingSection({ cardId }: { cardId: string }) {
             {l.note && <span className="flex-1 truncate text-xs text-foreground/80">{l.note}</span>}
             <button
               onClick={() => deleteTimeLog(l.id, cardId)}
-              className="ml-auto opacity-0 group-hover:opacity-100 rounded p-1 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+              className="ml-auto md:opacity-0 md:group-hover:opacity-100 rounded p-2 md:p-1 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
             >
               <Trash2 className="h-3 w-3" />
             </button>

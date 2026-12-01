@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { toast } from "sonner";
 import type { Comment } from "./kanban-types";
 
 type SetComments = React.Dispatch<React.SetStateAction<Record<string, Comment[]>>>;
@@ -17,20 +18,24 @@ export async function addComment(
   userId: string,
   cardId: string,
   text: string,
-): Promise<void> {
+): Promise<boolean> {
   const trimmed = text.trim();
-  if (!trimmed) return;
+  if (!trimmed) return false;
   const { data, error } = await supabase
     .from("comments")
     .insert({ task_id: cardId, user_id: userId, text: trimmed })
     .select()
     .single();
-  if (!error && data) {
-    setComments((cur) => ({
-      ...cur,
-      [cardId]: [data as Comment, ...(cur[cardId] ?? [])],
-    }));
+  if (error || !data) {
+    console.error("Falha ao salvar comentário:", error);
+    toast.error("Não foi possível salvar o comentário.");
+    return false;
   }
+  setComments((cur) => ({
+    ...cur,
+    [cardId]: [data as Comment, ...(cur[cardId] ?? [])],
+  }));
+  return true;
 }
 
 export async function updateComment(
@@ -59,6 +64,7 @@ export async function updateComment(
   if (error && previous) {
     // rollback: restaura o comentário anterior
     console.error("Falha ao editar comentário:", error);
+    toast.error("Não foi possível salvar. A alteração foi desfeita.");
     const prev = previous;
     setComments((cur) => {
       const next: Record<string, Comment[]> = {};
@@ -87,6 +93,7 @@ export async function deleteComment(
   if (error && removed) {
     // rollback: devolve o comentário (ordem created_at desc)
     console.error("Falha ao excluir comentário:", error);
+    toast.error("Não foi possível salvar. A alteração foi desfeita.");
     const restored = removed;
     setComments((cur) => ({
       ...cur,

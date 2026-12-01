@@ -41,7 +41,9 @@ export function ColumnsModal({
 
   const saveEdit = () => {
     if (!editingId || !editName.trim()) return;
-    const wip = editWipLimit.trim() ? parseInt(editWipLimit.trim(), 10) : null;
+    const parsed = parseInt(editWipLimit.trim(), 10);
+    // 0, negativo ou inválido = sem limite.
+    const wip = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
     onUpdate(editingId, { name: editName.trim(), wip_limit: wip });
     setEditingId(null);
   };
@@ -60,7 +62,7 @@ export function ColumnsModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-xl bg-card p-5 shadow-xl max-h-[90vh] overflow-y-auto"
+        className="w-full max-w-md rounded-xl bg-card p-5 shadow-xl max-h-[90dvh] overflow-y-auto"
       >
         <h2 className="text-base font-medium text-foreground">
           {trackName ? `${t("manage_columns")} · ${trackName}` : t("manage_columns")}
@@ -128,7 +130,7 @@ export function ColumnsModal({
                   <>
                     <div className="flex-1">
                       <span className="text-sm font-medium text-foreground">{col.name}</span>
-                      {col.wip_limit && (
+                      {!!col.wip_limit && (
                         <div className="text-xs text-muted-foreground">
                           {t("wip_short")} {col.wip_limit}
                         </div>

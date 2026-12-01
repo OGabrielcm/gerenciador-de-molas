@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { toast } from "sonner";
 import type { Attachment } from "./kanban-types";
 
 type SetAttachments = React.Dispatch<React.SetStateAction<Record<string, Attachment[]>>>;
@@ -32,6 +33,18 @@ export async function fetchAttachments(cardId: string): Promise<Attachment[]> {
   return (data ?? []) as Attachment[];
 }
 
+// Apaga do Storage os arquivos de cards que vão ser excluídos. Melhor esforço:
+// falha aqui não impede a exclusão do card (só deixa lixo no bucket).
+export async function removeCardFiles(cardIds: string[]): Promise<void> {
+  if (cardIds.length === 0) return;
+  const { data, error } = await supabase.from("attachments").select("path").in("task_id", cardIds);
+  if (error || !data || data.length === 0) return;
+  const { error: rmErr } = await supabase.storage
+    .from(BUCKET)
+    .remove(data.map((row) => row.path as string));
+  if (rmErr) console.error("[attachments] Falha ao limpar arquivos do card:", rmErr);
+}
+
 // Sobe o binário PRIMEIRO no Storage; só então grava a row de metadados.
 // Se o upload falhar, nada é inserido. Se a row falhar, removemos o objeto
 // para não deixar lixo no bucket. Caminho: `${cardId}/${uuid}-${nome}`.
@@ -47,7 +60,11 @@ export async function addAttachment(
   const { error: upErr } = await supabase.storage
     .from(BUCKET)
     .upload(path, file, { contentType: file.type || undefined, upsert: false });
-  if (upErr) return;
+  if (upErr) {
+    console.error("[attachments] Falha no upload:", upErr);
+    toast.error(`Não foi possível enviar "${file.name}".`);
+    return;
+  }
 
   const { data, error } = await supabase
     .from("attachments")
@@ -65,6 +82,7 @@ export async function addAttachment(
   if (error || !data) {
     // rollback do objeto para não orfanar arquivo sem metadados
     await supabase.storage.from(BUCKET).remove([path]);
+    toast.error(`Não foi possível enviar "${file.name}".`);
     return;
   }
 
@@ -84,9 +102,19 @@ export async function deleteAttachment(
   const { error: rmErr } = await supabase.storage.from(BUCKET).remove([attachment.path]);
   // Se o storage falhou de verdade, não apaga a row (evita registro órfão
   // apontando para arquivo que continua no bucket).
-  if (rmErr) return;
+  if (rmErr) {
+    toast.error("Não foi possível excluir o anexo.");
+    return;
+  }
 
-  await supabase.from("attachments").delete().eq("id", attachment.id);
+  const { error: rowErr } = await supabase.from("attachments").delete().eq("id", attachment.id);
+  if (rowErr) {
+    // O arquivo já saiu; manter o anexo na lista deixaria um link morto, mas
+    // escondê-lo faria ele "voltar" no reload. Avisa e mantém visível.
+    console.error("[attachments] Falha ao apagar o registro:", rowErr);
+    toast.error("O arquivo foi removido, mas o registro do anexo não. Tente excluir de novo.");
+    return;
+  }
 
   setAttachments((cur) => ({
     ...cur,
