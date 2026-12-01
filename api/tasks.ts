@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { createClient } from "@supabase/supabase-js";
+import { createTask, createTaskSchema, formatZodError, sanitizeLimit } from "./_lib/board.js";
 
 const SUPABASE_URL = process.env.SUPABASE_URL!;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -27,7 +28,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
   if (req.method === "GET") {
-    const { col, track, prio, type, starred, limit = "50" } = req.query as Record<string, string>;
+    const { col, track, prio, type, starred, limit } = req.query as Record<string, string>;
 
     let query = supabase
       .from("tasks")
@@ -36,13 +37,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       )
       .eq("user_id", TTL_USER_ID)
       .order("order", { ascending: true })
-      .limit(Number(limit));
+      .limit(sanitizeLimit(limit));
 
     if (col) query = query.eq("col", col);
     if (track) query = query.eq("track", track);
     if (prio) query = query.eq("prio", prio);
     if (type) query = query.eq("type", type);
     if (starred === "true") query = query.eq("starred", true);
+    else if (starred === "false") query = query.eq("starred", false);
 
     const { data, error } = await query;
     if (error) return res.status(500).json({ error: error.message });
@@ -50,55 +52,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   if (req.method === "POST") {
-    const body = req.body as {
-      title: string;
-      col?: string;
-      track?: string;
-      prio?: "Alta" | "Média" | "Baixa";
-      desc?: string;
-      type?: "Task" | "Goal";
-      date?: string;
-      starred?: boolean;
-      tags?: string[];
-    };
-
-    if (!body.title?.trim()) {
-      return res.status(400).json({ error: "title is required" });
+    // req.body é um getter que lança se o JSON vier malformado.
+    let rawBody: unknown;
+    try {
+      rawBody = req.body;
+    } catch {
+      return res.status(400).json({ error: "Body inválido: envie um JSON válido." });
+    }
+    if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+      return res
+        .status(400)
+        .json({ error: "Body obrigatório: envie um objeto JSON com title e track." });
     }
 
-    // Get the max order in target col to append at end
-    const { data: existing } = await supabase
-      .from("tasks")
-      .select("order")
-      .eq("user_id", TTL_USER_ID)
-      .eq("col", body.col ?? "backlog")
-      .order("order", { ascending: false })
-      .limit(1);
+    const parsed = createTaskSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return res.status(400).json({ error: formatZodError(parsed.error) });
+    }
 
-    const nextOrder = (existing?.[0]?.order ?? 0) + 1;
-
-    const { data, error } = await supabase
-      .from("tasks")
-      .insert({
-        user_id: TTL_USER_ID,
-        title: body.title.trim(),
-        col: body.col ?? "backlog",
-        track: body.track ?? "",
-        type: body.type ?? "Task",
-        prio: body.prio ?? "Média",
-        desc: body.desc ?? null,
-        date: body.date ?? null,
-        starred: body.starred ?? false,
-        tags: body.tags ?? [],
-        checklist: [],
-        blocked_by: [],
-        order: nextOrder,
-      })
-      .select()
-      .single();
-
-    if (error) return res.status(500).json({ error: error.message });
-    return res.status(201).json({ task: data });
+    const result = await createTask(supabase, TTL_USER_ID, parsed.data);
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    return res.status(201).json({ task: result.task });
   }
 
   return res.status(405).json({ error: "Method not allowed" });

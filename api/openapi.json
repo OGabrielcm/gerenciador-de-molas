@@ -8,12 +8,7 @@
   "servers": [{ "url": "https://true-to-life-draw.vercel.app" }],
   "security": [{ "bearerAuth": [] }],
   "components": {
-    "securitySchemes": {
-      "bearerAuth": {
-        "type": "http",
-        "scheme": "bearer"
-      }
-    },
+    "securitySchemes": { "bearerAuth": { "type": "http", "scheme": "bearer" } },
     "schemas": {
       "Task": {
         "type": "object",
@@ -22,7 +17,7 @@
           "title": { "type": "string" },
           "col": {
             "type": "string",
-            "description": "Column ID (e.g. backlog, todo, inprogress, review, done)"
+            "description": "Column ID. Must be one of the columns valid for the task's track (see GET /api/tracks)."
           },
           "track": { "type": "string", "description": "Track UUID (swimlane)" },
           "type": { "type": "string", "enum": ["Task", "Goal"] },
@@ -40,15 +35,27 @@
       },
       "CreateTaskInput": {
         "type": "object",
-        "required": ["title"],
+        "required": ["title", "track"],
         "properties": {
-          "title": { "type": "string", "description": "Task title" },
-          "col": { "type": "string", "default": "backlog", "description": "Column ID" },
-          "track": { "type": "string", "description": "Track UUID" },
+          "title": { "type": "string", "minLength": 1, "description": "Task title" },
+          "track": {
+            "type": "string",
+            "description": "Track UUID (required). Must be one of the tracks returned by GET /api/tracks."
+          },
+          "col": {
+            "type": "string",
+            "description": "Column ID. Must be valid for the track: the track's own columns (track_id = track) if it has any, otherwise the global columns (track_id = null). Defaults to the first column (lowest order) of the track."
+          },
           "type": { "type": "string", "enum": ["Task", "Goal"], "default": "Task" },
           "prio": { "type": "string", "enum": ["Alta", "Média", "Baixa"], "default": "Média" },
-          "desc": { "type": "string" },
-          "date": { "type": "string", "format": "date", "description": "Due date YYYY-MM-DD" },
+          "desc": { "type": "string", "nullable": true },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "nullable": true,
+            "description": "Due date YYYY-MM-DD"
+          },
           "starred": { "type": "boolean", "default": false },
           "tags": { "type": "array", "items": { "type": "string" } }
         }
@@ -67,8 +74,23 @@
           "id": { "type": "string" },
           "name": { "type": "string" },
           "order": { "type": "integer" },
-          "track_id": { "type": "string", "nullable": true }
+          "track_id": {
+            "type": "string",
+            "nullable": true,
+            "description": "Owning track UUID; null = global column (used by tracks without own columns)"
+          }
         }
+      },
+      "Error": { "type": "object", "properties": { "error": { "type": "string" } } }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Invalid input (validation message lists the valid values)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "Unauthorized": {
+        "description": "Missing or invalid bearer token",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
       }
     }
   },
@@ -103,9 +125,15 @@
           {
             "name": "starred",
             "in": "query",
-            "schema": { "type": "string", "enum": ["true", "false"] }
+            "schema": { "type": "string", "enum": ["true", "false"] },
+            "description": "true = only starred, false = only non-starred"
           },
-          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 50 } }
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": { "type": "integer", "default": 50, "minimum": 1, "maximum": 1000 },
+            "description": "Invalid values fall back to 50"
+          }
         ],
         "responses": {
           "200": {
@@ -121,7 +149,8 @@
                 }
               }
             }
-          }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
         }
       },
       "post": {
@@ -130,9 +159,7 @@
         "requestBody": {
           "required": true,
           "content": {
-            "application/json": {
-              "schema": { "$ref": "#/components/schemas/CreateTaskInput" }
-            }
+            "application/json": { "schema": { "$ref": "#/components/schemas/CreateTaskInput" } }
           }
         },
         "responses": {
@@ -142,13 +169,13 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {
-                    "task": { "$ref": "#/components/schemas/Task" }
-                  }
+                  "properties": { "task": { "$ref": "#/components/schemas/Task" } }
                 }
               }
             }
-          }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
         }
       }
     },
@@ -176,7 +203,8 @@
                 }
               }
             }
-          }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
         }
       }
     }
